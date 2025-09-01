@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>🌿 Pookalam with Leaf-Shaped Petals (Fixed Vacant Areas)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body {
+      margin:0;
+      font-family:Inter,Arial,sans-serif;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      background:#faf9f6;
+      padding:20px;
+    }
+    h1 { font-size:22px; margin-bottom:12px; }
+    .app { display:flex; gap:16px; max-width:1200px; width:100%; }
+    canvas { background:#fff; border-radius:50%; box-shadow:0 6px 16px rgba(0,0,0,0.08); }
+    .controls { width:330px; background:#fff; border-radius:12px; padding:14px; box-shadow:0 6px 16px rgba(0,0,0,0.08); display:flex; flex-direction:column; gap:12px; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .row label { flex:1; font-size:13px; }
+    .row input[type=number] { width:70px; padding:3px; }
+    .color-swatch { width:30px; height:30px; border-radius:6px; cursor:pointer; border:1px solid #ccc; }
+    .tool-btn { padding:6px 10px; font-size:12px; border-radius:8px; border:1px solid #ccc; cursor:pointer; background:#fff; }
+    .tool-btn.active { background:#d62828; color:#fff; border:0; }
+    button.btn { padding:8px 12px; border-radius:8px; background:#d62828; color:#fff; border:0; cursor:pointer; }
+  </style>
+</head>
+<body>
+  <h1>🌿 Pookalam with Leaf-Shaped Petals</h1>
+  <div class="app">
+    <canvas id="canvas" width="750" height="750"></canvas>
+    <div class="controls">
+      <div class="row">
+        <button class="tool-btn active" data-tool="outer">Outer Petal</button>
+        <button class="tool-btn" data-tool="mid">Mid Petal</button>
+        <button class="tool-btn" data-tool="inner">Inner Petal</button>
+        <button class="tool-btn" data-tool="dot">Dots</button>
+        <button class="tool-btn" data-tool="center">Center</button>
+        <button class="tool-btn" data-tool="ring">Ring</button>
+        <button class="tool-btn" data-tool="vacant">Vacant</button>
+      </div>
+
+      <div class="row" id="palette"></div>
+
+      <div class="row"><label>Outer Petals:</label><input type="number" id="outerCount" value="24" min="6" max="48"></div>
+      <div class="row"><label>Mid Petals:</label><input type="number" id="midCount" value="12" min="4" max="24"></div>
+      <div class="row"><label>Inner Petals:</label><input type="number" id="innerCount" value="8" min="4" max="16"></div>
+      <div class="row"><label>Dots:</label><input type="number" id="dotCount" value="36" min="8" max="72"></div>
+      <div class="row"><label>Center Circles:</label><input type="number" id="circleCount" value="3" min="1" max="6"></div>
+      <div class="row"><label>Rings:</label><input type="number" id="ringCount" value="3" min="0" max="10"></div>
+
+      <div class="row">
+        <button class="btn" id="applyBtn">Apply Changes</button>
+        <button class="btn" id="resetBtn">Reset</button>
+        <button class="btn" id="exportBtn">Export PNG</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+const canvas=document.getElementById("canvas");
+const ctx=canvas.getContext("2d");
+const W=canvas.width,H=canvas.height,cx=W/2,cy=H/2;
+let state={tool:"outer",selectedColor:"#ff7f00",shapes:[]};
+
+// colors + gradients
+const colors=[
+  "#ff7f00","#ffd700","#6b4226","#8b0000",
+  "#c8a2c8","#f8f8f2","#f4c2c2","#006400","#90ee90"
+];
+const gradients=[
+  {type:"gradient",from:"#ff9a00",to:"#ffd700"},
+  {type:"gradient",from:"#8b0000",to:"#ff7f7f"},
+  {type:"gradient",from:"#90ee90",to:"#006400"},
+  {type:"gradient",from:"#f4c2c2",to:"#c8a2c8"}
+];
+
+// palette
+const pal=document.getElementById("palette");
+[...colors,...gradients].forEach(c=>{
+  const d=document.createElement("div");
+  d.className="color-swatch";
+  if(typeof c==="string") d.style.background=c;
+  else d.style.background=`linear-gradient(45deg,${c.from},${c.to})`;
+  d.onclick=()=>{ state.selectedColor=c;
+    [...pal.children].forEach(s=>s.style.outline="");
+    d.style.outline="3px solid #333";
+  };
+  pal.appendChild(d);
+});
+pal.children[0].click();
+
+// tools
+document.querySelectorAll(".tool-btn").forEach(b=>{
+  b.onclick=()=>{document.querySelectorAll(".tool-btn").forEach(bb=>bb.classList.remove("active"));
+    b.classList.add("active"); state.tool=b.dataset.tool;};
+});
+
+// reset + export
+document.getElementById("resetBtn").onclick=()=>buildDesign();
+document.getElementById("exportBtn").onclick=()=>{
+  const link=document.createElement("a");
+  link.download="pookalam.png";
+  link.href=canvas.toDataURL();
+  link.click();
+};
+document.getElementById("applyBtn").onclick=()=>buildDesign();
+
+// --- DESIGN ---
+function buildDesign(){
+  state.shapes=[]; ctx.clearRect(0,0,W,H);
+
+  const outer = parseInt(document.getElementById("outerCount").value);
+  const mid = parseInt(document.getElementById("midCount").value);
+  const inner = parseInt(document.getElementById("innerCount").value);
+  const dots = parseInt(document.getElementById("dotCount").value);
+  const circles = parseInt(document.getElementById("circleCount").value);
+  const rings = parseInt(document.getElementById("ringCount").value);
+
+  // Outer leaf-shaped petals
+  for(let i=0;i<outer;i++){
+    const angle=(i/outer)*Math.PI*2;
+    const p=makeLeafPetal(cx,cy,260,120,60,angle);
+    state.shapes.push({path:p,type:"outer",id:i,color:"#fff"});
+  }
+
+  // Mid leaf-shaped petals
+  for(let i=0;i<mid;i++){
+    const angle=(i/mid)*Math.PI*2;
+    const p=makeLeafPetal(cx,cy,150,80,45,angle);
+    state.shapes.push({path:p,type:"mid",id:i,color:"#fff"});
+  }
+
+  // Inner leaf-shaped petals
+  for(let i=0;i<inner;i++){
+    const angle=(i/inner)*Math.PI*2;
+    const p=makeLeafPetal(cx,cy,70,55,30,angle);
+    state.shapes.push({path:p,type:"inner",id:i,color:"#fff"});
+  }
+
+  // Dots
+  for(let i=0;i<dots;i++){
+    const angle=(i/dots)*Math.PI*2;
+    const px=cx+310*Math.cos(angle);
+    const py=cy+310*Math.sin(angle);
+    const p=new Path2D();
+    p.arc(px,py,10,0,Math.PI*2);
+    state.shapes.push({path:p,type:"dot",id:i,color:"#fff"});
+  }
+
+  // Center concentric circles
+  for(let r=0;r<circles;r++){
+    const p=new Path2D();
+    p.arc(cx,cy,40-r*10,0,Math.PI*2);
+    state.shapes.push({path:p,type:"center",id:r,color:"#fff"});
+  }
+
+  // Extra Rings
+  if(rings>0){
+    const maxR=250, minR=60;
+    const step=(maxR-minR)/rings;
+    for(let i=0;i<rings;i++){
+      const innerR=minR+i*step;
+      const outerR=minR+(i+1)*step;
+      addRing(innerR,outerR,i);
+    }
+  }
+
+  // Vacant areas (transparent, not filled white)
+  addVacantRing(160, 280, "vacantOuter");
+  addVacantRing(90, 160, "vacantMid");
+  addVacantRing(40, 90, "vacantInner");
+
+  renderAll();
+}
+
+// --- Leaf Petal Function ---
+function makeLeafPetal(cx,cy,radius,len,width,angle){
+  const x0=cx+radius*Math.cos(angle);
+  const y0=cy+radius*Math.sin(angle);
+  const xTip=cx+(radius+len)*Math.cos(angle);
+  const yTip=cy+(radius+len)*Math.sin(angle);
+
+  const cp1x=cx+(radius+len/2)*Math.cos(angle-Math.PI/6);
+  const cp1y=cy+(radius+len/2)*Math.sin(angle-Math.PI/6);
+  const cp2x=cx+(radius+len/2)*Math.cos(angle+Math.PI/6);
+  const cp2y=cy+(radius+len/2)*Math.sin(angle+Math.PI/6);
+
+  const p=new Path2D();
+  p.moveTo(x0,y0);
+  p.bezierCurveTo(cp1x,cp1y,cp1x,cp1y,xTip,yTip);
+  p.bezierCurveTo(cp2x,cp2y,cp2x,cp2y,x0,y0);
+  return p;
+}
+
+// Transparent vacant rings
+function addVacantRing(innerR,outerR,id){
+  const p=new Path2D();
+  p.arc(cx,cy,outerR,0,Math.PI*2);
+  const hole=new Path2D();
+  hole.arc(cx,cy,innerR,0,Math.PI*2);
+  p.addPath(hole);
+  state.shapes.push({path:p,type:"vacant",id,color:"transparent"});
+}
+
+// User-added rings
+function addRing(innerR,outerR,id){
+  const p=new Path2D();
+  p.arc(cx,cy,outerR,0,Math.PI*2);
+  const hole=new Path2D();
+  hole.arc(cx,cy,innerR,0,Math.PI*2);
+  p.addPath(hole);
+  state.shapes.push({path:p,type:"ring",id,color:"#fff"});
+}
+
+function renderAll(){
+  ctx.clearRect(0,0,W,H);
+  for(const s of state.shapes){
+    ctx.save();
+    if(typeof s.color==="object" && s.color.type==="gradient"){
+      const g=ctx.createRadialGradient(cx,cy,20,cx,cy,300);
+      g.addColorStop(0,s.color.from); g.addColorStop(1,s.color.to);
+      ctx.fillStyle=g;
+    } else if(s.color==="transparent"){
+      ctx.fillStyle="rgba(0,0,0,0)"; // keep transparent
+    } else {
+      ctx.fillStyle=s.color;
+    }
+    ctx.strokeStyle="#999"; ctx.lineWidth=1;
+    ctx.fill(s.path,"evenodd");
+    ctx.stroke(s.path);
+    ctx.restore();
+  }
+}
+
+// click to fill
+canvas.onclick=e=>{
+  const rect=canvas.getBoundingClientRect();
+  const x=(e.clientX-rect.left)*(canvas.width/rect.width);
+  const y=(e.clientY-rect.top)*(canvas.height/rect.height);
+  for(let i=state.shapes.length-1;i>=0;i--){
+    const s=state.shapes[i];
+    if(ctx.isPointInPath(s.path,x,y,"evenodd") && s.type===state.tool){
+      s.color=state.selectedColor;
+      renderAll();
+      break;
+    }
+  }
+};
+
+buildDesign();
+</script>
+</body>
+</html>

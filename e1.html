@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Digital Pookalam Designer</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root{
+      --bg:#faf7f2;
+      --panel:#ffffff;
+      --muted:#666;
+      --accent:#2b6cb0;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family:Inter,system-ui,Arial,Helvetica,sans-serif;
+      background:linear-gradient(180deg,var(--bg),#fff);
+      color:var(--muted);
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      gap:12px;
+      padding:18px;
+      min-height:100vh;
+    }
+
+    header{display:flex;align-items:center;gap:12px}
+    h1{margin:0;font-size:20px;color:#222}
+    .app{
+      display:flex;
+      gap:16px;
+      width:100%;
+      max-width:1100px;
+      align-items:flex-start;
+    }
+
+    .canvas-wrap{
+      background:var(--panel);
+      padding:12px;
+      border-radius:12px;
+      box-shadow:0 6px 18px rgba(20,20,30,0.06);
+    }
+    canvas{
+      display:block;
+      background: radial-gradient(circle at center, #fff 0%, #f9f9fb 60%);
+      border-radius:50%;
+      cursor:crosshair;
+      max-width:100%;
+      height:auto;
+    }
+
+    .controls{
+      width:320px;
+      background:var(--panel);
+      padding:14px;
+      border-radius:12px;
+      box-shadow:0 6px 18px rgba(20,20,30,0.06);
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+    }
+
+    .row{display:flex;gap:8px;align-items:center}
+    label{font-size:13px;color:#333}
+    input[type=range]{width:100%}
+    .palette{display:flex;flex-wrap:wrap;gap:8px}
+    .color-swatch{
+      width:34px;height:34px;border-radius:6px;border:2px solid rgba(0,0,0,0.08);cursor:pointer;
+      box-shadow:0 2px 6px rgba(20,20,30,0.06);
+    }
+    .tool-btn{padding:8px 10px;border-radius:8px;border:1px solid rgba(0,0,0,0.06);background:#fff;cursor:pointer}
+    .tool-btn.active{outline:3px solid rgba(43,108,176,0.18)}
+    .footer-row{display:flex;gap:8px;justify-content:flex-end}
+    button.btn{padding:8px 12px;border-radius:8px;border:0;cursor:pointer;background:var(--accent);color:#fff}
+    button.ghost{background:#fff;color:var(--muted);border:1px solid rgba(0,0,0,0.06)}
+    small{color:#666}
+    .legend{font-size:13px;color:#444;margin-top:6px}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🌸 Digital Pookalam Designer</h1>
+  </header>
+
+  <main class="app">
+    <div class="canvas-wrap">
+      <canvas id="pCanvas" width="700" height="700"></canvas>
+    </div>
+
+    <aside class="controls">
+      <div>
+        <div class="row">
+          <label>Tool:</label>
+          <button class="tool-btn active" data-tool="petal">Petal</button>
+          <button class="tool-btn" data-tool="inner-petal">Inner Petal</button>
+          <button class="tool-btn" data-tool="ring">Concentric Ring</button>
+          <button class="tool-btn" data-tool="dot">Dot</button>
+          <button class="tool-btn" data-tool="center">Center</button>
+        </div>
+        <div class="legend">Click a shape on the canvas to color it.</div>
+      </div>
+
+      <div>
+        <div class="row">
+          <label>Colors:</label>
+        </div>
+        <div class="palette" id="palette">
+          <!-- colors filled by JS -->
+        </div>
+      </div>
+
+      <div>
+        <div class="row">
+          <label>Petal count: <strong id="petalCountLabel">12</strong></label>
+        </div>
+        <input id="petalCount" type="range" min="6" max="24" value="12" />
+      </div>
+
+      <div>
+        <div class="row">
+          <label>Inner petal radius:</label>
+          <input id="innerRadius" type="range" min="30" max="140" value="70" />
+        </div>
+      </div>
+
+      <div>
+        <div class="row">
+          <label>Rings:</label>
+          <input id="ringCount" type="range" min="2" max="6" value="4" />
+          <small id="ringInfo"></small>
+        </div>
+      </div>
+
+      <div class="row">
+        <button class="btn" id="resetBtn">Reset</button>
+        <button class="ghost" id="exportBtn">Export PNG</button>
+      </div>
+      <div class="legend">Tip: choose a tool, pick a color, then click the shape to fill. Change petal count or ring count to redraw the base.</div>
+    </aside>
+  </main>
+
+  <script>
+    // --- Setup canvas & state ---
+    const canvas = document.getElementById('pCanvas');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    const cx = W/2, cy = H/2;
+    let state = {
+      tool: 'petal',
+      selectedColor: '#e11d48',
+      petalCount: 12,
+      innerRadius: 70,
+      ringCount: 4,
+      shapes: [] // {path:Path2D, type, id, color}
+    };
+
+    // Colors palette (no brown)
+    const colors = [
+      '#ff6b81','#ff3b30','#ff8c42','#ffd166',
+      '#ffd54a','#98ee99','#60a5fa','#7c3aed',
+      '#ff77a9','#f97316','#facc15','#34d399',
+      '#06b6d4','#a78bfa','#fb7185','#f472b6'
+    ];
+
+    // DOM refs
+    const paletteEl = document.getElementById('palette');
+    const toolBtns = document.querySelectorAll('.tool-btn');
+    const petalCountInput = document.getElementById('petalCount');
+    const petalCountLabel = document.getElementById('petalCountLabel');
+    const innerRadiusInput = document.getElementById('innerRadius');
+    const ringCountInput = document.getElementById('ringCount');
+    const ringInfo = document.getElementById('ringInfo');
+
+    // Build palette
+    colors.forEach(c=>{
+      const d = document.createElement('div');
+      d.className='color-swatch';
+      d.style.background = c;
+      d.title = c;
+      d.addEventListener('click', ()=> {
+        state.selectedColor = c;
+        // show a subtle outline on chosen swatch
+        document.querySelectorAll('.color-swatch').forEach(s=>s.style.outline = '');
+        d.style.outline = '3px solid rgba(0,0,0,0.12)';
+      });
+      paletteEl.appendChild(d);
+    });
+    // pick first color by default
+    paletteEl.children[0].click();
+
+    // Tool buttons
+    toolBtns.forEach(btn=>{
+      btn.addEventListener('click', ()=> {
+        toolBtns.forEach(b=>b.classList.remove('active'));
+        btn.classList.add('active');
+        state.tool = btn.dataset.tool;
+      });
+    });
+
+    // Inputs
+    petalCountInput.addEventListener('input', ()=> {
+      state.petalCount = parseInt(petalCountInput.value,10);
+      petalCountLabel.textContent = state.petalCount;
+      rebuildShapes();
+    });
+    innerRadiusInput.addEventListener('input', ()=> {
+      state.innerRadius = parseInt(innerRadiusInput.value,10);
+      rebuildShapes();
+    });
+    ringCountInput.addEventListener('input', ()=> {
+      state.ringCount = parseInt(ringCountInput.value,10);
+      rebuildShapes();
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', ()=> {
+      rebuildShapes(true);
+    });
+
+    document.getElementById('exportBtn').addEventListener('click', ()=> {
+      const link = document.createElement('a');
+      link.download = 'pookalam.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    });
+
+    // --- Drawing functions ---
+    function clearCanvas(){
+      ctx.clearRect(0,0,W,H);
+    }
+
+    function rebuildShapes(initial=false){
+      state.shapes = [];
+      drawBase(initial);
+    }
+
+    function drawBase(initial=false){
+      clearCanvas();
+      // decorative background - subtle radial
+      const g = ctx.createRadialGradient(cx,cy,10,cx,cy,Math.max(cx,cy));
+      g.addColorStop(0,'rgba(255,255,255,0.97)');
+      g.addColorStop(1,'rgba(250,250,252,0.9)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0,0,W,H);
+
+      // rings
+      const maxR = Math.min(cx,cy) - 30;
+      const ringGap = maxR / (state.ringCount + 1);
+      const ringRadii = [];
+      for(let i=1;i<=state.ringCount;i++){
+        ringRadii.push(i * ringGap);
+      }
+
+      // create ring shapes (outer to inner)
+      ringRadii.reverse().forEach((r, idx)=>{
+        const p = new Path2D();
+        p.arc(cx,cy,r,0,Math.PI*2);
+        // store as ring with id = idx (0 outermost)
+        state.shapes.push({
+          path: p,
+          type: 'ring',
+          id: idx,
+          color: '#ffffff', // default white (unfilled)
+          radius: r
+        });
+      });
+
+      // petals (outer ring of petals, at radius = maxR - 30)
+      const petalRadius = maxR - 25;
+      const petalCount = state.petalCount;
+      const petalW = Math.max(28, Math.min(60, Math.floor(petalRadius/5)));
+      const petalH = petalW/1.8;
+
+      for(let i=0;i<petalCount;i++){
+        const angle = (i/ petalCount) * Math.PI * 2;
+        const px = cx + petalRadius * Math.cos(angle);
+        const py = cy + petalRadius * Math.sin(angle);
+        const rot = angle + Math.PI/2;
+
+        const p = new Path2D();
+        // draw ellipse using transform trick
+        p.ellipse(px, py, petalW, petalH, rot, 0, Math.PI*2);
+        state.shapes.push({
+          path: p,
+          type: 'petal',
+          id: i,
+          color: '#ffffff',
+          center: {x:px,y:py},
+          angle: angle
+        });
+      }
+
+      // inner petals (smaller, closer)
+      const innerR = state.innerRadius;
+      const innerCount = petalCount;
+      const innerPW = Math.max(16, Math.min(40, Math.floor(innerR/3)));
+      const innerPH = innerPW/1.6;
+      for(let i=0;i<innerCount;i++){
+        const angle = (i/innerCount) * Math.PI *2 + (Math.PI/innerCount);
+        const px = cx + innerR * Math.cos(angle);
+        const py = cy + innerR * Math.sin(angle);
+        const rot = angle + Math.PI/2;
+        const p = new Path2D();
+        p.ellipse(px,py,innerPW,innerPH,rot,0,Math.PI*2);
+        state.shapes.push({
+          path: p,
+          type: 'inner-petal',
+          id: i,
+          color: '#ffffff',
+          center: {x:px,y:py},
+          angle: angle
+        });
+      }
+
+      // central circles (three concentric small circles)
+      const centerRadii = [30,18,8];
+      centerRadii.forEach((r, idx)=>{
+        const p = new Path2D();
+        p.arc(cx,cy,r,0,Math.PI*2);
+        state.shapes.push({
+          path: p,
+          type: 'center',
+          id: idx,
+          color: idx===0 ? '#ffd166' : '#ffffff',
+          radius: r
+        });
+      });
+
+      // decorative dots (small dots between petals)
+      const dotCount = petalCount;
+      const dotRadius = 5;
+      const dotRfromCenter = petalRadius - petalH - 18;
+      for(let i=0;i<dotCount;i++){
+        const angle = (i/ dotCount) * Math.PI *2 + Math.PI/petalCount;
+        const px = cx + dotRfromCenter * Math.cos(angle);
+        const py = cy + dotRfromCenter * Math.sin(angle);
+        const p = new Path2D();
+        p.arc(px,py,dotRadius,0,Math.PI*2);
+        state.shapes.push({
+          path: p,
+          type: 'dot',
+          id: i,
+          color: '#ffffff',
+          center:{x:px,y:py}
+        });
+      }
+
+      // Finally render
+      renderAll();
+    }
+
+    function renderAll(){
+      clearCanvas();
+      // background radial
+      const g = ctx.createRadialGradient(cx,cy,10,cx,cy,Math.max(cx,cy));
+      g.addColorStop(0,'#fff');
+      g.addColorStop(1,'rgba(246,246,250,1)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0,0,W,H);
+
+      // draw rings first (they are stored outermost->inner because we reversed earlier)
+      // We'll render by shape order to respect layering: ring, petal, inner-petal, dots, center
+      for(const s of state.shapes){
+        // style by type
+        ctx.save();
+        if(s.type === 'ring'){
+          ctx.fillStyle = s.color || '#ffffff';
+          ctx.strokeStyle = '#cfcfd5';
+          ctx.lineWidth = 2;
+          ctx.fill(s.path);
+          ctx.stroke(s.path);
+        } else if(s.type === 'petal'){
+          ctx.fillStyle = s.color || '#ffffff';
+          ctx.strokeStyle = '#bdbdc6';
+          ctx.lineWidth = 1.6;
+          ctx.fill(s.path);
+          ctx.stroke(s.path);
+        } else if(s.type === 'inner-petal'){
+          ctx.fillStyle = s.color || '#ffffff';
+          ctx.strokeStyle = '#d0cfe2';
+          ctx.lineWidth = 1.2;
+          ctx.fill(s.path);
+          ctx.stroke(s.path);
+        } else if(s.type === 'dot'){
+          ctx.fillStyle = s.color || '#ffffff';
+          ctx.strokeStyle = '#c8c8d1';
+          ctx.lineWidth = 1;
+          ctx.fill(s.path);
+          ctx.stroke(s.path);
+        } else if(s.type === 'center'){
+          ctx.fillStyle = s.color || '#ffffff';
+          ctx.strokeStyle = '#bfbfbf';
+          ctx.lineWidth = 1;
+          ctx.fill(s.path);
+          ctx.stroke(s.path);
+        }
+        ctx.restore();
+      }
+    }
+
+    // --- Hit testing & interaction ---
+    canvas.addEventListener('click', (ev)=>{
+      const rect = canvas.getBoundingClientRect();
+      const x = (ev.clientX - rect.left) * (canvas.width / rect.width);
+      const y = (ev.clientY - rect.top) * (canvas.height / rect.height);
+
+      // iterate shapes from top to bottom (reverse)
+      for(let i=state.shapes.length-1;i>=0;i--){
+        const s = state.shapes[i];
+        if(ctx.isPointInPath(s.path, x, y)){
+          // If the selected tool matches shape type, or allow coloring matching types:
+          // We require that the tool selected corresponds to the shape type, to avoid accidental fills.
+          // Map: 'petal' tool -> petal; 'inner-petal' -> inner-petal; 'ring' -> ring; 'dot' -> dot; 'center' -> center.
+          if( state.tool === s.type ){
+            s.color = state.selectedColor;
+            renderAll();
+            return;
+          } else {
+            // If user has 'petal' tool and clicks an inner-petal, reject gently by flashing outline
+            flashShape(s);
+            return;
+          }
+        }
+      }
+
+      // If nothing clicked, do nothing.
+    });
+
+    function flashShape(shape){
+      // draw a quick outline around the shape to indicate mismatch
+      const prevStroke = ctx.strokeStyle;
+      ctx.save();
+      ctx.strokeStyle = '#ff0000';
+      ctx.lineWidth = 3;
+      ctx.stroke(shape.path);
+      ctx.restore();
+      setTimeout(renderAll, 220);
+    }
+
+    // initialize
+    rebuildShapes(true);
+
+    // small UI updates
+    function updateRingInfo(){ ringInfo.textContent = ` (${state.ringCount} rings)` }
+    updateRingInfo();
+    ringCountInput.addEventListener('input', updateRingInfo);
+
+    // make canvas responsive on window resize (scale only visually)
+    window.addEventListener('resize', ()=> {
+      // keep fixed internal resolution (700x700) to preserve hit testing; css scales
+    });
+
+    // keyboard shortcuts (optional): 1-5 change tools
+    window.addEventListener('keydown', (e)=>{
+      if(e.key === '1') { selectTool('petal'); }
+      if(e.key === '2') { selectTool('inner-petal'); }
+      if(e.key === '3') { selectTool('ring'); }
+      if(e.key === '4') { selectTool('dot'); }
+      if(e.key === '5') { selectTool('center'); }
+    });
+
+    function selectTool(name){
+      toolBtns.forEach(b=>{
+        if(b.dataset.tool === name) b.click();
+      });
+    }
+
+    // initial active tool highlight
+    selectTool(state.tool);
+
+  </script>
+</body>
+</html>

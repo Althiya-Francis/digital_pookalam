@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pookalam with Background Video</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden; /* avoid scrollbars */
+    }
+
+    /* Background Video */
+    video.bg-video {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+
+      /* OPTION 1: Fills screen completely (crops edges) */
+      /* object-fit: cover; */
+
+      /* OPTION 2: Fits fully into screen (black bars if needed) */
+      object-fit: contain;
+
+      z-index: -1;
+      background: black;
+    }
+
+    /* Center button container */
+    .center {
+      position: absolute;
+      top: 40%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      z-index: 1;
+    }
+
+    /* Button style */
+    .btn {
+      padding: 15px 40px;
+      font-size: 20px;
+      font-weight: bold;
+      color: white;
+      background: linear-gradient(135deg, #ff7e5f, #feb47b);
+      border: none;
+      border-radius: 50px;
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .btn:hover {
+      transform: scale(1.1);
+      box-shadow: 0 0 20px rgba(255, 255, 255, 0.6);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Background Video -->
+  <video class="bg-video" autoplay muted loop playsinline>
+    <source src="index.mp4" type="video/mp4">
+    Your browser does not support the video tag.
+  </video>
+
+  <!-- Background Music -->
+  <audio id="bg-music" loop>
+    <source src="music.mp3" type="audio/mpeg">
+    Your browser does not support the audio element.
+  </audio>
+
+  <!-- Center Button -->
+  <div class="center">
+    <button class="btn" id="designBtn">Design</button>
+  </div>
+
+  <script>
+    const music = document.getElementById("bg-music");
+    const btn = document.getElementById("designBtn");
+
+    btn.addEventListener("click", () => {
+      music.play().then(() => {
+        // Give music a moment to start before redirect
+        setTimeout(() => {
+          window.location.href = 'design.html';
+        }, 500);
+      }).catch(err => {
+        console.log("Music could not play:", err);
+        // Still redirect if music fails
+        window.location.href = 'design.html';
+      });
+    });
+  </script>
+
+</body>
+</html>
+

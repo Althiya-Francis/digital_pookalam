@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>🌸 Lotus Rangoli Designer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root {
+      --bg:#fdfaf5;
+      --panel:#ffffff;
+      --muted:#555;
+      --accent:#8b0000;
+    }
+    *{box-sizing:border-box}
+    body {
+      margin:0;
+      font-family:Inter,system-ui,Arial,sans-serif;
+      background:linear-gradient(180deg,var(--bg),#fff);
+      color:var(--muted);
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      gap:16px;
+      padding:20px;
+      min-height:100vh;
+    }
+    h1{margin:0;font-size:22px;color:#222}
+    .app{display:flex;gap:16px;width:100%;max-width:1100px;align-items:flex-start}
+    .canvas-wrap{background:var(--panel);padding:12px;border-radius:12px;box-shadow:0 6px 18px rgba(20,20,30,0.06)}
+    canvas{display:block;background: radial-gradient(circle at center,#fff 0%,#f9f9fb 70%);border-radius:50%;max-width:100%}
+    .controls{width:300px;background:var(--panel);padding:14px;border-radius:12px;box-shadow:0 6px 18px rgba(20,20,30,0.06);display:flex;flex-direction:column;gap:12px}
+    .row{display:flex;gap:8px;align-items:center}
+    label{font-size:13px;color:#333}
+    .palette{display:flex;flex-wrap:wrap;gap:6px}
+    .color-swatch{width:32px;height:32px;border-radius:6px;cursor:pointer;border:1px solid rgba(0,0,0,0.08)}
+    .tool-btn{padding:8px 10px;border-radius:8px;border:1px solid rgba(0,0,0,0.06);background:#fff;cursor:pointer}
+    .tool-btn.active{outline:3px solid rgba(139,0,0,0.2)}
+    button.btn{padding:8px 12px;border-radius:8px;border:0;cursor:pointer;background:var(--accent);color:#fff}
+    button.ghost{background:#fff;color:var(--muted);border:1px solid rgba(0,0,0,0.06)}
+    .legend{font-size:13px;color:#444;margin-top:6px}
+  </style>
+</head>
+<body>
+  <h1>🌸 Lotus Rangoli Designer</h1>
+  <main class="app">
+    <div class="canvas-wrap">
+      <canvas id="lotusCanvas" width="700" height="700"></canvas>
+    </div>
+    <aside class="controls">
+      <div>
+        <div class="row">
+          <label>Tool:</label>
+          <button class="tool-btn active" data-tool="outer">Outer Petal</button>
+          <button class="tool-btn" data-tool="inner">Inner Petal</button>
+          <button class="tool-btn" data-tool="dot">Dots</button>
+          <button class="tool-btn" data-tool="center">Center</button>
+        </div>
+        <div class="legend">Pick a tool + color, then click a shape to fill.</div>
+      </div>
+      <div>
+        <div class="row"><label>Colors:</label></div>
+        <div class="palette" id="palette"></div>
+      </div>
+      <div class="row">
+        <button class="btn" id="resetBtn">Reset</button>
+        <button class="ghost" id="exportBtn">Export PNG</button>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const canvas=document.getElementById("lotusCanvas");
+    const ctx=canvas.getContext("2d");
+    const W=canvas.width,H=canvas.height,cx=W/2,cy=H/2;
+    let state={tool:"outer",selectedColor:"#8b0000",shapes:[]};
+
+    // --- Custom Palette ---
+    const colors=[
+      "#ff7f00", // bright orange
+      "#ffd700", // bright yellow
+      "#6b4226", // brown
+      "#8b0000", // dark red
+      "#c8a2c8", // light violet
+      "#f8f8f2", // off white
+      "#f4c2c2", // baby pink
+      "#006400", // dark green
+      "#90ee90"  // light green
+    ];
+
+    const gradients=[
+      {type:"gradient",from:"#ff9a00",to:"#ffd700"}, // orange → yellow
+      {type:"gradient",from:"#8b0000",to:"#ff7f7f"}, // dark red → light red
+      {type:"gradient",from:"#90ee90",to:"#006400"}, // light green → dark green
+      {type:"gradient",from:"#f4c2c2",to:"#c8a2c8"}, // baby pink → violet
+      {type:"gradient",from:"#f8f8f2",to:"#ffd700"}  // off white → yellow
+    ];
+
+    const paletteEl=document.getElementById("palette");
+    [...colors,...gradients].forEach(c=>{
+      const d=document.createElement("div");
+      d.className="color-swatch";
+      if(typeof c==="string"){d.style.background=c;}
+      else {d.style.background=`linear-gradient(45deg,${c.from},${c.to})`;}
+      d.addEventListener("click",()=>{
+        state.selectedColor=c;
+        document.querySelectorAll(".color-swatch").forEach(s=>s.style.outline="");
+        d.style.outline="3px solid rgba(0,0,0,0.2)";
+      });
+      paletteEl.appendChild(d);
+    });
+    paletteEl.children[0].click();
+
+    // tool buttons
+    const toolBtns=document.querySelectorAll(".tool-btn");
+    toolBtns.forEach(btn=>{
+      btn.addEventListener("click",()=>{
+        toolBtns.forEach(b=>b.classList.remove("active"));
+        btn.classList.add("active");
+        state.tool=btn.dataset.tool;
+      });
+    });
+
+    document.getElementById("resetBtn").addEventListener("click",()=>{ buildDesign(); });
+    document.getElementById("exportBtn").addEventListener("click",()=>{
+      const link=document.createElement("a");
+      link.download="lotus.png";
+      link.href=canvas.toDataURL("image/png");
+      link.click();
+    });
+
+    // build lotus design
+    function buildDesign(){
+      state.shapes=[];
+      clearCanvas();
+      // Outer 8 petals
+      const outerCount=8;
+      for(let i=0;i<outerCount;i++){
+        const angle=(i/outerCount)*Math.PI*2;
+        const px=cx+180*Math.cos(angle);
+        const py=cy+180*Math.sin(angle);
+        const p=new Path2D();
+        p.ellipse(px,py,80,120,angle,0,Math.PI*2);
+        state.shapes.push({path:p,type:"outer",id:i,color:"#fff"});
+      }
+      // Inner 6 petals
+      const innerCount=6;
+      for(let i=0;i<innerCount;i++){
+        const angle=(i/innerCount)*Math.PI*2;
+        const px=cx+90*Math.cos(angle);
+        const py=cy+90*Math.sin(angle);
+        const p=new Path2D();
+        p.ellipse(px,py,50,70,angle,0,Math.PI*2);
+        state.shapes.push({path:p,type:"inner",id:i,color:"#fff"});
+      }
+      // Dot ring
+      const dots=24;
+      for(let i=0;i<dots;i++){
+        const angle=(i/dots)*Math.PI*2;
+        const px=cx+250*Math.cos(angle);
+        const py=cy+250*Math.sin(angle);
+        const p=new Path2D();
+        p.arc(px,py,8,0,Math.PI*2);
+        state.shapes.push({path:p,type:"dot",id:i,color:"#fff"});
+      }
+      // Center circle
+      const p=new Path2D();
+      p.arc(cx,cy,60,0,Math.PI*2);
+      state.shapes.push({path:p,type:"center",id:0,color:"#fff"});
+      renderAll();
+    }
+
+    function clearCanvas(){ctx.clearRect(0,0,W,H);}
+    function renderAll(){
+      clearCanvas();
+      const g=ctx.createRadialGradient(cx,cy,10,cx,cy,Math.max(cx,cy));
+      g.addColorStop(0,"#fff"); g.addColorStop(1,"#f8f8fa");
+      ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+      for(const s of state.shapes){
+        ctx.save();
+        if(typeof s.color==="object" && s.color.type==="gradient"){
+          const grad=ctx.createRadialGradient(cx,cy,10,cx,cy,250);
+          grad.addColorStop(0,s.color.from); grad.addColorStop(1,s.color.to);
+          ctx.fillStyle=grad;
+        } else {
+          ctx.fillStyle=s.color||"#fff";
+        }
+        ctx.strokeStyle="#ccc"; ctx.lineWidth=1.2;
+        ctx.fill(s.path); ctx.stroke(s.path);
+        ctx.restore();
+      }
+    }
+
+    // click interaction
+    canvas.addEventListener("click",ev=>{
+      const rect=canvas.getBoundingClientRect();
+      const x=(ev.clientX-rect.left)*(canvas.width/rect.width);
+      const y=(ev.clientY-rect.top)*(canvas.height/rect.height);
+      for(let i=state.shapes.length-1;i>=0;i--){
+        const s=state.shapes[i];
+        if(ctx.isPointInPath(s.path,x,y)){
+          if(state.tool===s.type){s.color=state.selectedColor;renderAll();return;}
+        }
+      }
+    });
+
+    buildDesign();
+  </script>
+</body>
+</html>

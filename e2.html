@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>🌼 Mandala Flower Designer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root {
+      --bg:#fdfaf5;
+      --panel:#ffffff;
+      --muted:#555;
+      --accent:#9b2c2c;
+    }
+    *{box-sizing:border-box}
+    body {
+      margin:0;
+      font-family:Inter,system-ui,Arial,sans-serif;
+      background:linear-gradient(180deg,var(--bg),#fff);
+      color:var(--muted);
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      gap:16px;
+      padding:20px;
+      min-height:100vh;
+    }
+    h1{margin:0;font-size:22px;color:#222}
+    .app{display:flex;gap:16px;width:100%;max-width:1100px;align-items:flex-start}
+    .canvas-wrap{background:var(--panel);padding:12px;border-radius:12px;box-shadow:0 6px 18px rgba(20,20,30,0.06)}
+    canvas{display:block;background: radial-gradient(circle at center,#fff 0%,#f9f9fb 70%);border-radius:50%;max-width:100%}
+    .controls{width:300px;background:var(--panel);padding:14px;border-radius:12px;box-shadow:0 6px 18px rgba(20,20,30,0.06);display:flex;flex-direction:column;gap:12px}
+    .row{display:flex;gap:8px;align-items:center}
+    label{font-size:13px;color:#333}
+    input[type=range]{width:100%}
+    .palette{display:flex;flex-wrap:wrap;gap:6px}
+    .color-swatch{width:32px;height:32px;border-radius:6px;cursor:pointer;border:1px solid rgba(0,0,0,0.08)}
+    .tool-btn{padding:8px 10px;border-radius:8px;border:1px solid rgba(0,0,0,0.06);background:#fff;cursor:pointer}
+    .tool-btn.active{outline:3px solid rgba(155,44,44,0.18)}
+    button.btn{padding:8px 12px;border-radius:8px;border:0;cursor:pointer;background:var(--accent);color:#fff}
+    button.ghost{background:#fff;color:var(--muted);border:1px solid rgba(0,0,0,0.06)}
+    .legend{font-size:13px;color:#444;margin-top:6px}
+  </style>
+</head>
+<body>
+  <h1>🌼 Mandala Flower Designer</h1>
+  <main class="app">
+    <div class="canvas-wrap">
+      <canvas id="mCanvas" width="700" height="700"></canvas>
+    </div>
+    <aside class="controls">
+      <div>
+        <div class="row">
+          <label>Tool:</label>
+          <button class="tool-btn active" data-tool="petal">Petal</button>
+          <button class="tool-btn" data-tool="layer">Layer</button>
+          <button class="tool-btn" data-tool="center">Center</button>
+        </div>
+        <div class="legend">Pick a tool + color, then click a shape to fill.</div>
+      </div>
+      <div>
+        <div class="row"><label>Colors:</label></div>
+        <div class="palette" id="palette"></div>
+      </div>
+      <div>
+        <div class="row">
+          <label>Petals: <strong id="petalCountLabel">10</strong></label>
+        </div>
+        <input id="petalCount" type="range" min="6" max="24" value="10"/>
+      </div>
+      <div>
+        <div class="row">
+          <label>Layers: <strong id="layerCountLabel">3</strong></label>
+        </div>
+        <input id="layerCount" type="range" min="1" max="6" value="3"/>
+      </div>
+      <div class="row">
+        <button class="btn" id="resetBtn">Reset</button>
+        <button class="ghost" id="exportBtn">Export PNG</button>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const canvas=document.getElementById("mCanvas");
+    const ctx=canvas.getContext("2d");
+    const W=canvas.width,H=canvas.height,cx=W/2,cy=H/2;
+    let state={
+      tool:"petal",
+      selectedColor:"#9b2c2c",
+      petalCount:10,
+      layerCount:3,
+      shapes:[]
+    };
+
+    // --- Palette: earthy tones + gradients ---
+    const colors=[
+      "#9b2c2c","#6b4226","#8b0000","#a0522d","#b5651d","#cd853f",
+      "#daa520","#e97451","#f4a261","#264653","#2a9d8f","#457b9d",
+      "#1d3557","#6a0572","#3a0ca3"
+    ];
+    const gradients=[
+      {type:"gradient",from:"#ff9a9e",to:"#fad0c4"},
+      {type:"gradient",from:"#a18cd1",to:"#fbc2eb"},
+      {type:"gradient",from:"#f6d365",to:"#fda085"},
+      {type:"gradient",from:"#84fab0",to:"#8fd3f4"},
+      {type:"gradient",from:"#ffecd2",to:"#fcb69f"}
+    ];
+
+    const paletteEl=document.getElementById("palette");
+    [...colors,...gradients].forEach(c=>{
+      const d=document.createElement("div");
+      d.className="color-swatch";
+      if(typeof c==="string"){ d.style.background=c; }
+      else { d.style.background=`linear-gradient(45deg,${c.from},${c.to})`; }
+      d.addEventListener("click",()=>{
+        state.selectedColor=c;
+        document.querySelectorAll(".color-swatch").forEach(s=>s.style.outline="");
+        d.style.outline="3px solid rgba(0,0,0,0.2)";
+      });
+      paletteEl.appendChild(d);
+    });
+    paletteEl.children[0].click();
+
+    // --- Tool buttons ---
+    const toolBtns=document.querySelectorAll(".tool-btn");
+    toolBtns.forEach(btn=>{
+      btn.addEventListener("click",()=>{
+        toolBtns.forEach(b=>b.classList.remove("active"));
+        btn.classList.add("active");
+        state.tool=btn.dataset.tool;
+      });
+    });
+
+    // --- Inputs ---
+    const petalCountInput=document.getElementById("petalCount");
+    const petalCountLabel=document.getElementById("petalCountLabel");
+    const layerCountInput=document.getElementById("layerCount");
+    const layerCountLabel=document.getElementById("layerCountLabel");
+
+    petalCountInput.addEventListener("input",()=>{
+      state.petalCount=parseInt(petalCountInput.value,10);
+      petalCountLabel.textContent=state.petalCount;
+      rebuildShapes();
+    });
+    layerCountInput.addEventListener("input",()=>{
+      state.layerCount=parseInt(layerCountInput.value,10);
+      layerCountLabel.textContent=state.layerCount;
+      rebuildShapes();
+    });
+
+    document.getElementById("resetBtn").addEventListener("click",()=>{ rebuildShapes(true); });
+    document.getElementById("exportBtn").addEventListener("click",()=>{
+      const link=document.createElement("a");
+      link.download="mandala.png";
+      link.href=canvas.toDataURL("image/png");
+      link.click();
+    });
+
+    // --- Drawing ---
+    function rebuildShapes(initial=false){
+      state.shapes=[];
+      drawBase(initial);
+    }
+    function drawBase(initial=false){
+      clearCanvas();
+      const maxR=Math.min(cx,cy)-20;
+      const layers=state.layerCount;
+      const petalCount=state.petalCount;
+      for(let l=0;l<layers;l++){
+        const radius=maxR*(1-(l/(layers+1)));
+        const petalW=Math.max(20,Math.floor(radius/4));
+        const petalH=petalW*0.6;
+        for(let i=0;i<petalCount;i++){
+          const angle=(i/petalCount)*Math.PI*2+(l%2?Math.PI/petalCount:0);
+          const px=cx+radius*Math.cos(angle);
+          const py=cy+radius*Math.sin(angle);
+          const rot=angle+Math.PI/2;
+          const p=new Path2D();
+          p.ellipse(px,py,petalW,petalH,rot,0,Math.PI*2);
+          state.shapes.push({path:p,type:"petal",layer:l,id:i,color:"#ffffff",center:{x:px,y:py},angle:angle});
+        }
+      }
+      // central circle
+      const p=new Path2D();
+      p.arc(cx,cy,40,0,Math.PI*2);
+      state.shapes.push({path:p,type:"center",id:0,color:"#fff",radius:40});
+      renderAll();
+    }
+    function clearCanvas(){ ctx.clearRect(0,0,W,H); }
+    function renderAll(){
+      clearCanvas();
+      const g=ctx.createRadialGradient(cx,cy,10,cx,cy,Math.max(cx,cy));
+      g.addColorStop(0,"#fff"); g.addColorStop(1,"#f8f8fa");
+      ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+      for(const s of state.shapes){
+        ctx.save();
+        if(typeof s.color==="object" && s.color.type==="gradient"){
+          const grad=ctx.createRadialGradient(cx,cy,10,cx,cy,s.radius||200);
+          grad.addColorStop(0,s.color.from); grad.addColorStop(1,s.color.to);
+          ctx.fillStyle=grad;
+        } else {
+          ctx.fillStyle=s.color||"#fff";
+        }
+        ctx.strokeStyle="#ccc"; ctx.lineWidth=1.2;
+        ctx.fill(s.path); ctx.stroke(s.path);
+        ctx.restore();
+      }
+    }
+
+    // --- Interaction ---
+    canvas.addEventListener("click",ev=>{
+      const rect=canvas.getBoundingClientRect();
+      const x=(ev.clientX-rect.left)*(canvas.width/rect.width);
+      const y=(ev.clientY-rect.top)*(canvas.height/rect.height);
+      for(let i=state.shapes.length-1;i>=0;i--){
+        const s=state.shapes[i];
+        if(ctx.isPointInPath(s.path,x,y)){
+          if(state.tool===s.type){ s.color=state.selectedColor; renderAll(); return; }
+        }
+      }
+    });
+
+    // init
+    rebuildShapes(true);
+  </script>
+</body>
+</html>
+
