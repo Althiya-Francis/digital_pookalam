@@ -1,4 +1,4 @@
-Pookalam with Background Video
+Pookalam Design : with Background Video
 
 This project is a simple HTML + CSS + JavaScript webpage that features:
 
